@@ -1,0 +1,68 @@
+{
+  "appName": "ReHome Care",
+  "tagline": "Find a Home. Give a Home.",
+  "common": {
+    "next": "Next",
+    "back": "Back",
+    "skip": "Skip",
+    "getStarted": "Get Started",
+    "submit": "Submit",
+    "save": "Save",
+    "cancel": "Cancel",
+    "loading": "Loading...",
+    "search": "Search pets, breeds, locations...",
+    "seeAll": "See All",
+    "years": "years",
+    "months": "months",
+    "vaccinated": "Vaccinated",
+    "unvaccinated": "Not Vaccinated",
+    "neutered": "Neutered / Spayed",
+    "available": "Available for Adoption",
+    "pending": "Pending Review",
+    "inProgress": "Adoption in Progress",
+    "adopted": "Adopted"
+  },
+  "splash": {
+    "loading": "Connecting to ReHome Care..."
+  },
+  "onboarding": {
+    "slide1Title": "Every Pet Deserves a Loving Home",
+    "slide1Desc": "Discover compassionate families ready to offer a lifetime of care, love, and protection to pets in need.",
+    "slide2Title": "Find the Right Family for Your Pet",
+    "slide2Desc": "If circumstances change, rehome your companion safely through vetted adopters without fear of abandonment.",
+    "slide3Title": "Adopt Responsibly. Make a Difference.",
+    "slide3Desc": "Pets are not products for sale. Join a transparent community committed to ethical and safe adoption."
+  },
+  "purpose": {
+    "heading": "Welcome to ReHome Care",
+    "subheading": "How can we help you today?",
+    "adoptTitle": "I Want to Adopt a Pet",
+    "adoptDesc": "Explore loving dogs, cats, and pets waiting for their forever homes.",
+    "rehomeTitle": "I Want to Rehome My Pet",
+    "rehomeDesc": "Find a responsible, verified family when you can no longer care for your pet.",
+    "guestExplore": "Explore Pets Without an Account"
+  },
+  "home": {
+    "cityPlaceholder": "Select City",
+    "heroTitle": "Give Love. Find a Friend.",
+    "heroSubtitle": "Thousands of rescued and rehoming pets are looking for a caring companion.",
+    "categories": "Categories",
+    "catAll": "All Pets",
+    "catDogs": "Dogs",
+    "catCats": "Cats",
+    "catRabbits": "Rabbits",
+    "catBirds": "Birds",
+    "catOthers": "Others",
+    "recentlyListed": "Recently Listed Pets",
+    "petsNearYou": "Pets Near You",
+    "responsibleGuide": "Responsible Adoption Guide",
+    "responsibleGuideDesc": "Learn our safety checklist before meeting and welcoming a pet."
+  },
+  "tabs": {
+    "home": "Home",
+    "explore": "Explore",
+    "addPet": "Add Pet",
+    "requests": "Requests",
+    "profile": "Profile"
+  }
+}
