@@ -64,12 +64,7 @@ export default function AddPetScreen() {
   const [errorMessage, setErrorMessage] = useState('');
 
   // Step 1: Photos
-  const [images, setImages] = useState<UploadedImage[]>([
-    {
-      url: 'https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=800&q=80',
-      isPrimary: true,
-    },
-  ]);
+  const [images, setImages] = useState<UploadedImage[]>([]);
 
   // Step 2: Basic Info
   const [name, setName] = useState('');

@@ -5,11 +5,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../src/theme/colors';
 import { typography } from '../src/theme/typography';
 import { spacing } from '../src/theme/spacing';
+import { useAuth } from '../src/context/AuthContext';
 
 const { width } = Dimensions.get('window');
 
 export default function SplashScreen() {
   const router = useRouter();
+  const { user, isLoading } = useAuth();
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.85)).current;
 
@@ -28,13 +30,16 @@ export default function SplashScreen() {
       }),
     ]).start();
 
-    // Natural transition to onboarding after brief brand presentation
+    if (isLoading) {
+      return undefined;
+    }
+
     const timer = setTimeout(() => {
-      router.replace('/onboarding');
+      router.replace(user ? '/(tabs)' : '/onboarding');
     }, 2200);
 
     return () => clearTimeout(timer);
-  }, [fadeAnim, scaleAnim, router]);
+  }, [fadeAnim, scaleAnim, router, user, isLoading]);
 
   return (
     <View style={styles.container}>

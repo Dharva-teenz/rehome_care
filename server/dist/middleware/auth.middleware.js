@@ -25,7 +25,7 @@ const authenticate = (req, res, next) => {
 };
 exports.authenticate = authenticate;
 const requireAdmin = (req, res, next) => {
-    if (!req.user || !req.user.roles.includes('admin')) {
+    if (!req.user || !Array.isArray(req.user.roles) || !req.user.roles.includes('admin')) {
         res.status(403).json({
             success: false,
             message: 'Admin permission required',

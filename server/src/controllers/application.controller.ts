@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import mongoose from 'mongoose';
 import { AdoptionApplication } from '../models/AdoptionApplication.js';
 import { Pet } from '../models/Pet.js';
@@ -7,6 +7,53 @@ import { createApplicationSchema } from '../validators/application.validator.js'
 import { AuthenticatedRequest } from '../middleware/auth.middleware.js';
 
 export const memoryApplications = new Map<string, any>();
+
+const getReferenceId = (value: unknown): string | undefined => {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value === 'string') return value;
+  if (value instanceof mongoose.Types.ObjectId) return value.toString();
+  if (typeof value === 'object' && '_id' in value) {
+    return getReferenceId((value as { _id: unknown })._id);
+  }
+  return undefined;
+};
+
+const hasAdminRole = (roles: unknown): boolean =>
+  Array.isArray(roles) && roles.some((role) => role === 'admin');
+
+const isPetOwner = async (
+  application: any,
+  userId: string,
+  fromDb: boolean
+): Promise<boolean> => {
+  const populatedOwnerId = getReferenceId(application?.petId?.ownerId);
+  if (populatedOwnerId) {
+    return populatedOwnerId === userId;
+  }
+
+  const petId = getReferenceId(application?.petId);
+  if (!petId) {
+    return false;
+  }
+
+  if (fromDb && isDbAvailable()) {
+    try {
+      const pet = await Pet.findById(petId);
+      const ownerId = getReferenceId(pet?.ownerId);
+      if (ownerId) {
+        return ownerId === userId;
+      }
+      const memoryPet = memoryPets.get(petId);
+      return getReferenceId(memoryPet?.ownerId) === userId;
+    } catch {
+      const pet = memoryPets.get(petId);
+      return getReferenceId(pet?.ownerId) === userId;
+    }
+  }
+
+  const pet = memoryPets.get(petId);
+  return getReferenceId(pet?.ownerId) === userId;
+};
 
 export const submitApplication = async (
   req: AuthenticatedRequest,
@@ -27,6 +74,9 @@ export const submitApplication = async (
       } catch {
         pet = memoryPets.get(petId);
       }
+      if (!pet) {
+        pet = memoryPets.get(petId);
+      }
     } else {
       pet = memoryPets.get(petId);
     }
@@ -36,8 +86,7 @@ export const submitApplication = async (
       return;
     }
 
-    // Safety Rule: Owner cannot adopt their own pet
-    if (pet.ownerId.toString() === req.user.userId) {
+    if (getReferenceId(pet.ownerId) === req.user.userId) {
       res.status(400).json({
         success: false,
         message: 'You cannot submit an adoption application for your own pet',
@@ -55,7 +104,6 @@ export const submitApplication = async (
       return;
     }
 
-    // Duplicate Check: Disallow multiple active applications for the same pet
     let existingApp = null;
     const activeStatuses = ['submitted', 'under_review', 'shortlisted', 'approved_for_handover'];
 
@@ -152,6 +200,9 @@ export const getApplicationsForPet = async (
       } catch {
         pet = memoryPets.get(petId);
       }
+      if (!pet) {
+        pet = memoryPets.get(petId);
+      }
     } else {
       pet = memoryPets.get(petId);
     }
@@ -161,8 +212,7 @@ export const getApplicationsForPet = async (
       return;
     }
 
-    // Owner authorization
-    if (pet.ownerId.toString() !== req.user.userId && !req.user.roles.includes('admin')) {
+    if (getReferenceId(pet.ownerId) !== req.user.userId && !hasAdminRole(req.user.roles)) {
       res.status(403).json({ success: false, message: 'Only the listing owner can review applications' });
       return;
     }
@@ -202,21 +252,35 @@ export const getApplicationById = async (
 
     const { id } = req.params;
     let application: any = null;
+    let fromDb = false;
 
     if (isDbAvailable()) {
       try {
         application = await AdoptionApplication.findById(id)
           .populate('petId')
           .populate('applicantId', 'fullName email phone city avatarUrl');
+        fromDb = !!application;
       } catch {
-        application = memoryApplications.get(id);
+        application = memoryApplications.get(id) ?? null;
+      }
+      if (!application) {
+        application = memoryApplications.get(id) ?? null;
       }
     } else {
-      application = memoryApplications.get(id);
+      application = memoryApplications.get(id) ?? null;
     }
 
     if (!application) {
       res.status(404).json({ success: false, message: 'Application not found' });
+      return;
+    }
+
+    const isAdmin = hasAdminRole(req.user.roles);
+    const isApplicant = getReferenceId(application.applicantId) === req.user.userId;
+    const isOwner = await isPetOwner(application, req.user.userId, fromDb);
+
+    if (!isApplicant && !isOwner && !isAdmin) {
+      res.status(403).json({ success: false, message: 'Access denied' });
       return;
     }
 
@@ -229,6 +293,7 @@ export const getApplicationById = async (
     res.status(500).json({ success: false, message: 'Failed to fetch application details' });
   }
 };
+
 export const getMyApplications = async (
   req: AuthenticatedRequest,
   res: Response

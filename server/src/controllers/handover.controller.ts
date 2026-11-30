@@ -1,6 +1,6 @@
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import mongoose from 'mongoose';
-import { Handover, IHandover } from '../models/Handover.js';
+import { Handover } from '../models/Handover.js';
 import { AdoptionApplication } from '../models/AdoptionApplication.js';
 import { Pet } from '../models/Pet.js';
 import { memoryPets, isDbAvailable } from './pet.controller.js';
@@ -8,6 +8,53 @@ import { memoryApplications } from './application.controller.js';
 import { AuthenticatedRequest } from '../middleware/auth.middleware.js';
 
 export const memoryHandovers = new Map<string, any>();
+
+const getReferenceId = (value: unknown): string | undefined => {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value === 'string') return value;
+  if (value instanceof mongoose.Types.ObjectId) return value.toString();
+  if (typeof value === 'object' && '_id' in value) {
+    return getReferenceId((value as { _id: unknown })._id);
+  }
+  return undefined;
+};
+
+const hasAdminRole = (roles: unknown): boolean =>
+  Array.isArray(roles) && roles.some((role) => role === 'admin');
+
+const isPetOwnerForApplication = async (
+  application: any,
+  userId: string,
+  fromDb: boolean
+): Promise<boolean> => {
+  const populatedOwnerId = getReferenceId(application?.petId?.ownerId);
+  if (populatedOwnerId) {
+    return populatedOwnerId === userId;
+  }
+
+  const petId = getReferenceId(application?.petId);
+  if (!petId) {
+    return false;
+  }
+
+  if (fromDb && isDbAvailable()) {
+    try {
+      const pet = await Pet.findById(petId);
+      const ownerId = getReferenceId(pet?.ownerId);
+      if (ownerId) {
+        return ownerId === userId;
+      }
+      const memoryPet = memoryPets.get(petId);
+      return getReferenceId(memoryPet?.ownerId) === userId;
+    } catch {
+      const pet = memoryPets.get(petId);
+      return getReferenceId(pet?.ownerId) === userId;
+    }
+  }
+
+  const pet = memoryPets.get(petId);
+  return getReferenceId(pet?.ownerId) === userId;
+};
 
 export const createHandover = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
@@ -29,10 +76,13 @@ export const createHandover = async (req: AuthenticatedRequest, res: Response): 
       try {
         application = await AdoptionApplication.findById(applicationId);
       } catch {
-        application = memoryApplications.get(applicationId);
+        application = memoryApplications.get(applicationId) ?? null;
+      }
+      if (!application) {
+        application = memoryApplications.get(applicationId) ?? null;
       }
     } else {
-      application = memoryApplications.get(applicationId);
+      application = memoryApplications.get(applicationId) ?? null;
     }
 
     if (!application) {
@@ -43,12 +93,15 @@ export const createHandover = async (req: AuthenticatedRequest, res: Response): 
     let pet: any = null;
     if (isDbAvailable()) {
       try {
-        pet = await Pet.findById(application.petId);
+        pet = await Pet.findById(getReferenceId(application.petId) ?? application.petId);
       } catch {
-        pet = memoryPets.get(application.petId.toString());
+        pet = memoryPets.get(getReferenceId(application.petId) ?? '');
+      }
+      if (!pet) {
+        pet = memoryPets.get(getReferenceId(application.petId) ?? '');
       }
     } else {
-      pet = memoryPets.get(application.petId.toString());
+      pet = memoryPets.get(getReferenceId(application.petId) ?? '');
     }
 
     if (!pet) {
@@ -56,8 +109,8 @@ export const createHandover = async (req: AuthenticatedRequest, res: Response): 
       return;
     }
 
-    // Only the pet owner can schedule the handover
-    if (pet.ownerId.toString() !== req.user.userId && !req.user.roles.includes('admin')) {
+    const isOwner = getReferenceId(pet.ownerId) === req.user.userId;
+    if (!isOwner && !hasAdminRole(req.user.roles)) {
       res.status(403).json({ success: false, message: 'Only the pet owner can schedule the handover' });
       return;
     }
@@ -80,15 +133,12 @@ export const createHandover = async (req: AuthenticatedRequest, res: Response): 
       try {
         const doc = new Handover(handoverRecord);
         savedHandover = await doc.save();
-        application.applicationStatus = 'approved_for_handover';
-        await application.save();
       } catch {
         savedHandover = {
           _id: `handover-mem-${Date.now()}`,
           ...handoverRecord,
         };
         memoryHandovers.set(savedHandover._id.toString(), savedHandover);
-        application.applicationStatus = 'approved_for_handover';
       }
     } else {
       savedHandover = {
@@ -96,7 +146,17 @@ export const createHandover = async (req: AuthenticatedRequest, res: Response): 
         ...handoverRecord,
       };
       memoryHandovers.set(savedHandover._id.toString(), savedHandover);
-      application.applicationStatus = 'approved_for_handover';
+    }
+
+    application.applicationStatus = 'approved_for_handover';
+    if (isDbAvailable() && typeof application.save === 'function') {
+      try {
+        await application.save();
+      } catch {
+        memoryApplications.set(getReferenceId(application._id) ?? applicationId, application);
+      }
+    } else {
+      memoryApplications.set(getReferenceId(application._id) ?? applicationId, application);
     }
 
     res.status(201).json({
@@ -138,10 +198,9 @@ export const getHandover = async (req: AuthenticatedRequest, res: Response): Pro
       return;
     }
 
-    // Access guard: only owner, adopter, or admin can access handover details
-    const isOwner = handover.ownerId.toString() === req.user.userId || handover.ownerId?._id?.toString() === req.user.userId;
-    const isAdopter = handover.adopterId.toString() === req.user.userId || handover.adopterId?._id?.toString() === req.user.userId;
-    const isAdmin = req.user.roles.includes('admin');
+    const isOwner = getReferenceId(handover.ownerId) === req.user.userId;
+    const isAdopter = getReferenceId(handover.adopterId) === req.user.userId;
+    const isAdmin = hasAdminRole(req.user.roles);
 
     if (!isOwner && !isAdopter && !isAdmin) {
       res.status(403).json({ success: false, message: 'Access denied' });
@@ -183,8 +242,8 @@ export const confirmHandover = async (req: AuthenticatedRequest, res: Response):
       return;
     }
 
-    const isOwner = handover.ownerId.toString() === req.user.userId;
-    const isAdopter = handover.adopterId.toString() === req.user.userId;
+    const isOwner = getReferenceId(handover.ownerId) === req.user.userId;
+    const isAdopter = getReferenceId(handover.adopterId) === req.user.userId;
 
     if (!isOwner && !isAdopter) {
       res.status(403).json({ success: false, message: 'Only agreed parties can confirm handover' });
@@ -201,14 +260,12 @@ export const confirmHandover = async (req: AuthenticatedRequest, res: Response):
       handover.adopterConfirmedAt = new Date();
     }
 
-    // Dual Confirmation Rule: Both sides must confirm to complete adoption
     let isFullyCompleted = false;
     if (handover.ownerConfirmed && handover.adopterConfirmed) {
       handover.completionStatus = 'completed';
       handover.completedAt = new Date();
       isFullyCompleted = true;
 
-      // Update Pet status to 'adopted'
       if (isDbAvailable()) {
         try {
           await Pet.findByIdAndUpdate(handover.petId, {
@@ -219,12 +276,20 @@ export const confirmHandover = async (req: AuthenticatedRequest, res: Response):
             applicationStatus: 'completed',
           });
         } catch {
-          const p = memoryPets.get(handover.petId.toString());
+          const p = memoryPets.get(getReferenceId(handover.petId) ?? '');
           if (p) p.listingStatus = 'adopted';
+          const applicationKey = getReferenceId(handover.applicationId);
+          const memoryApplication = applicationKey
+            ? memoryApplications.get(applicationKey)
+            : undefined;
+          if (memoryApplication) memoryApplication.applicationStatus = 'completed';
         }
       } else {
-        const p = memoryPets.get(handover.petId.toString());
+        const p = memoryPets.get(getReferenceId(handover.petId) ?? '');
         if (p) p.listingStatus = 'adopted';
+        const applicationKey = getReferenceId(handover.applicationId);
+        const memoryApplication = applicationKey ? memoryApplications.get(applicationKey) : undefined;
+        if (memoryApplication) memoryApplication.applicationStatus = 'completed';
       }
     }
 
@@ -269,16 +334,32 @@ export const updateApplicationStatus = async (
     }
 
     let application: any = null;
+    let fromDb = false;
     if (isDbAvailable()) {
       try {
         application = await AdoptionApplication.findById(id);
+        fromDb = !!application;
       } catch {
-        application = null;
+        application = memoryApplications.get(id) ?? null;
       }
+      if (!application) {
+        application = memoryApplications.get(id) ?? null;
+      }
+    } else {
+      application = memoryApplications.get(id) ?? null;
     }
 
     if (!application) {
       res.status(404).json({ success: false, message: 'Application not found' });
+      return;
+    }
+
+    const isOwner = await isPetOwnerForApplication(application, req.user.userId, fromDb);
+    if (!isOwner && !hasAdminRole(req.user.roles)) {
+      res.status(403).json({
+        success: false,
+        message: 'Only the pet owner or an admin can update application status',
+      });
       return;
     }
 
@@ -287,9 +368,17 @@ export const updateApplicationStatus = async (
       application.reviewerNotes = reviewerNotes;
     }
     application.statusChangedAt = new Date();
+    application.updatedAt = new Date();
 
+    const applicationKey = getReferenceId(application._id) ?? id;
     if (isDbAvailable() && typeof application.save === 'function') {
-      await application.save();
+      try {
+        await application.save();
+      } catch {
+        memoryApplications.set(applicationKey, application);
+      }
+    } else {
+      memoryApplications.set(applicationKey, application);
     }
 
     res.status(200).json({

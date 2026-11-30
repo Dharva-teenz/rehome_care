@@ -1,16 +1,35 @@
 import mongoose from 'mongoose';
 import { config } from './env.js';
 
+export type DbState = 'connected' | 'connecting' | 'disconnected' | 'disconnecting' | 'unknown';
+
+export const getDbState = (): DbState => {
+  switch (mongoose.connection.readyState) {
+    case 0:
+      return 'disconnected';
+    case 1:
+      return 'connected';
+    case 2:
+      return 'connecting';
+    case 3:
+      return 'disconnecting';
+    default:
+      return 'unknown';
+  }
+};
+
+export const isDbReady = (): boolean => getDbState() === 'connected';
+
 export const connectDB = async (): Promise<boolean> => {
   try {
     const conn = await mongoose.connect(config.mongodbUri, {
-      serverSelectionTimeoutMS: 3000,
+      serverSelectionTimeoutMS: 10000,
     });
-    console.log(`[MongoDB] Connected: ${conn.connection.host}`);
+    console.log(`[MongoDB] Connected to ${conn.connection.host}`);
     return true;
   } catch (error) {
-    console.warn('[MongoDB] Database connection warning:', (error as Error).message);
-    console.warn('[MongoDB] Running in offline/standalone mock-fallback mode if DB server is unreachable.');
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    console.error(`[MongoDB] Connection failed (${errorName}). Verify MONGODB_URI and database availability.`);
     return false;
   }
 };

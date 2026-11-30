@@ -1,11 +1,55 @@
 "use strict";
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getMyApplications = exports.getApplicationById = exports.getApplicationsForPet = exports.submitApplication = exports.memoryApplications = void 0;
+const mongoose_1 = __importDefault(require("mongoose"));
 const AdoptionApplication_js_1 = require("../models/AdoptionApplication.js");
 const Pet_js_1 = require("../models/Pet.js");
 const pet_controller_js_1 = require("./pet.controller.js");
 const application_validator_js_1 = require("../validators/application.validator.js");
 exports.memoryApplications = new Map();
+const getReferenceId = (value) => {
+    if (value === null || value === undefined)
+        return undefined;
+    if (typeof value === 'string')
+        return value;
+    if (value instanceof mongoose_1.default.Types.ObjectId)
+        return value.toString();
+    if (typeof value === 'object' && '_id' in value) {
+        return getReferenceId(value._id);
+    }
+    return undefined;
+};
+const hasAdminRole = (roles) => Array.isArray(roles) && roles.some((role) => role === 'admin');
+const isPetOwner = async (application, userId, fromDb) => {
+    const populatedOwnerId = getReferenceId(application?.petId?.ownerId);
+    if (populatedOwnerId) {
+        return populatedOwnerId === userId;
+    }
+    const petId = getReferenceId(application?.petId);
+    if (!petId) {
+        return false;
+    }
+    if (fromDb && (0, pet_controller_js_1.isDbAvailable)()) {
+        try {
+            const pet = await Pet_js_1.Pet.findById(petId);
+            const ownerId = getReferenceId(pet?.ownerId);
+            if (ownerId) {
+                return ownerId === userId;
+            }
+            const memoryPet = pet_controller_js_1.memoryPets.get(petId);
+            return getReferenceId(memoryPet?.ownerId) === userId;
+        }
+        catch {
+            const pet = pet_controller_js_1.memoryPets.get(petId);
+            return getReferenceId(pet?.ownerId) === userId;
+        }
+    }
+    const pet = pet_controller_js_1.memoryPets.get(petId);
+    return getReferenceId(pet?.ownerId) === userId;
+};
 const submitApplication = async (req, res) => {
     try {
         if (!req.user) {
@@ -21,6 +65,9 @@ const submitApplication = async (req, res) => {
             catch {
                 pet = pet_controller_js_1.memoryPets.get(petId);
             }
+            if (!pet) {
+                pet = pet_controller_js_1.memoryPets.get(petId);
+            }
         }
         else {
             pet = pet_controller_js_1.memoryPets.get(petId);
@@ -29,8 +76,7 @@ const submitApplication = async (req, res) => {
             res.status(404).json({ success: false, message: 'Pet listing not found' });
             return;
         }
-        // Safety Rule: Owner cannot adopt their own pet
-        if (pet.ownerId.toString() === req.user.userId) {
+        if (getReferenceId(pet.ownerId) === req.user.userId) {
             res.status(400).json({
                 success: false,
                 message: 'You cannot submit an adoption application for your own pet',
@@ -46,7 +92,6 @@ const submitApplication = async (req, res) => {
             });
             return;
         }
-        // Duplicate Check: Disallow multiple active applications for the same pet
         let existingApp = null;
         const activeStatuses = ['submitted', 'under_review', 'shortlisted', 'approved_for_handover'];
         if ((0, pet_controller_js_1.isDbAvailable)()) {
@@ -133,6 +178,9 @@ const getApplicationsForPet = async (req, res) => {
             catch {
                 pet = pet_controller_js_1.memoryPets.get(petId);
             }
+            if (!pet) {
+                pet = pet_controller_js_1.memoryPets.get(petId);
+            }
         }
         else {
             pet = pet_controller_js_1.memoryPets.get(petId);
@@ -141,8 +189,7 @@ const getApplicationsForPet = async (req, res) => {
             res.status(404).json({ success: false, message: 'Pet listing not found' });
             return;
         }
-        // Owner authorization
-        if (pet.ownerId.toString() !== req.user.userId && !req.user.roles.includes('admin')) {
+        if (getReferenceId(pet.ownerId) !== req.user.userId && !hasAdminRole(req.user.roles)) {
             res.status(403).json({ success: false, message: 'Only the listing owner can review applications' });
             return;
         }
@@ -179,21 +226,33 @@ const getApplicationById = async (req, res) => {
         }
         const { id } = req.params;
         let application = null;
+        let fromDb = false;
         if ((0, pet_controller_js_1.isDbAvailable)()) {
             try {
                 application = await AdoptionApplication_js_1.AdoptionApplication.findById(id)
                     .populate('petId')
                     .populate('applicantId', 'fullName email phone city avatarUrl');
+                fromDb = !!application;
             }
             catch {
-                application = exports.memoryApplications.get(id);
+                application = exports.memoryApplications.get(id) ?? null;
+            }
+            if (!application) {
+                application = exports.memoryApplications.get(id) ?? null;
             }
         }
         else {
-            application = exports.memoryApplications.get(id);
+            application = exports.memoryApplications.get(id) ?? null;
         }
         if (!application) {
             res.status(404).json({ success: false, message: 'Application not found' });
+            return;
+        }
+        const isAdmin = hasAdminRole(req.user.roles);
+        const isApplicant = getReferenceId(application.applicantId) === req.user.userId;
+        const isOwner = await isPetOwner(application, req.user.userId, fromDb);
+        if (!isApplicant && !isOwner && !isAdmin) {
+            res.status(403).json({ success: false, message: 'Access denied' });
             return;
         }
         res.status(200).json({

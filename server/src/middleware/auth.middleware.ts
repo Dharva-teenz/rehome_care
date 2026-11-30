@@ -39,7 +39,7 @@ export const requireAdmin = (
   res: Response,
   next: NextFunction
 ): void => {
-  if (!req.user || !req.user.roles.includes('admin')) {
+  if (!req.user || !Array.isArray(req.user.roles) || !req.user.roles.includes('admin')) {
     res.status(403).json({
       success: false,
       message: 'Admin permission required',

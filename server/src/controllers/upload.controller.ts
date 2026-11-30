@@ -1,23 +1,45 @@
-import { Request, Response } from 'express';
+import { Response } from 'express';
 import crypto from 'crypto';
 import { config } from '../config/env.js';
 import { AuthenticatedRequest } from '../middleware/auth.middleware.js';
 
-/**
- * Backend-mediated Cloudinary upload signature generation.
- * NEVER exposes Cloudinary API secret on the client.
- */
 export const getUploadSignature = async (
   req: AuthenticatedRequest,
   res: Response
 ): Promise<void> => {
   try {
-    const timestamp = Math.round(new Date().getTime() / 1000);
-    const folder = 'rehome_care_pets';
+    if (!req.user) {
+      res.status(401).json({ success: false, message: 'Authentication required' });
+      return;
+    }
 
-    // Cloudinary signature formula: sha1(params_alphabetical + api_secret)
-    const signatureString = `folder=${folder}&timestamp=${timestamp}${config.cloudinary.apiSecret}`;
-    const signature = crypto.createHash('sha1').update(signatureString).digest('hex');
+    const { cloudName, apiKey, apiSecret } = config.cloudinary;
+    if (!cloudName || !apiKey || !apiSecret) {
+      res.status(500).json({ success: false, message: 'Media upload service is not configured' });
+      return;
+    }
+
+    const timestamp = Math.round(Date.now() / 1000);
+    const folder = 'rehome_care_pets';
+    const userSegment =
+      req.user.userId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'user';
+    const publicId = `${userSegment}/${crypto.randomUUID()}`;
+
+    const paramsToSign: Record<string, string> = {
+      folder,
+      public_id: publicId,
+      timestamp: String(timestamp),
+    };
+
+    const signatureBase = Object.entries(paramsToSign)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, value]) => `${key}=${value}`)
+      .join('&');
+
+    const signature = crypto
+      .createHash('sha1')
+      .update(`${signatureBase}${apiSecret}`)
+      .digest('hex');
 
     res.status(200).json({
       success: true,
@@ -25,12 +47,14 @@ export const getUploadSignature = async (
         timestamp,
         signature,
         folder,
-        apiKey: config.cloudinary.apiKey,
-        cloudName: config.cloudinary.cloudName,
+        publicId,
+        apiKey,
+        cloudName,
       },
     });
   } catch (error) {
-    console.error('[Upload Signature Error]', error);
+    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    console.error(`[Upload Signature Error] ${errorName}`);
     res.status(500).json({
       success: false,
       message: 'Failed to generate media upload credentials',
