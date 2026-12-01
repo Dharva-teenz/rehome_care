@@ -190,8 +190,13 @@ describe('Pet Rehoming API Endpoints', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
     expect(body.success).toBe(true);
-    expect(body.data.signature).toBeDefined();
-    expect(body.data.timestamp).toBeDefined();
+    expect(typeof body.data.signature).toBe('string');
+    expect(body.data.signature.length).toBe(40);
+    expect(typeof body.data.timestamp).toBe('number');
+    expect(typeof body.data.publicId).toBe('string');
+    expect(typeof body.data.apiKey).toBe('string');
+    expect(typeof body.data.cloudName).toBe('string');
     expect(body.data.folder).toBe('rehome_care_pets');
+    expect(body.data).not.toHaveProperty('apiSecret');
   });
 });

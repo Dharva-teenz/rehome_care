@@ -1,17 +1,17 @@
 import React, { useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, Animated, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, Animated } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../src/theme/colors';
 import { typography } from '../src/theme/typography';
 import { spacing } from '../src/theme/spacing';
 import { useAuth } from '../src/context/AuthContext';
 
-const { width } = Dimensions.get('window');
-
 export default function SplashScreen() {
   const router = useRouter();
   const { user, isLoading } = useAuth();
+  const insets = useSafeAreaInsets();
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(0.85)).current;
 
@@ -74,7 +74,7 @@ export default function SplashScreen() {
         </View>
       </Animated.View>
 
-      <View style={styles.footer}>
+      <View style={[styles.footer, { bottom: insets.bottom + spacing.xl }]}>
         <View style={styles.loadingDots}>
           <View style={[styles.dot, styles.dotActive]} />
           <View style={styles.dot} />
@@ -183,7 +183,6 @@ const styles = StyleSheet.create({
   },
   footer: {
     position: 'absolute',
-    bottom: 48,
     alignItems: 'center',
     gap: spacing.sm,
   },

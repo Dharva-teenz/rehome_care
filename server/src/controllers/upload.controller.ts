@@ -1,7 +1,7 @@
 import { Response } from 'express';
-import crypto from 'crypto';
 import { config } from '../config/env.js';
 import { AuthenticatedRequest } from '../middleware/auth.middleware.js';
+import { buildUploadSignature } from '../utils/upload.js';
 
 export const getUploadSignature = async (
   req: AuthenticatedRequest,
@@ -19,35 +19,16 @@ export const getUploadSignature = async (
       return;
     }
 
-    const timestamp = Math.round(Date.now() / 1000);
-    const folder = 'rehome_care_pets';
-    const userSegment =
-      req.user.userId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'user';
-    const publicId = `${userSegment}/${crypto.randomUUID()}`;
-
-    const paramsToSign: Record<string, string> = {
-      folder,
-      public_id: publicId,
-      timestamp: String(timestamp),
-    };
-
-    const signatureBase = Object.entries(paramsToSign)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, value]) => `${key}=${value}`)
-      .join('&');
-
-    const signature = crypto
-      .createHash('sha1')
-      .update(`${signatureBase}${apiSecret}`)
-      .digest('hex');
+    const signatureData = buildUploadSignature({
+      userId: req.user.userId,
+      apiSecret,
+      now: Date.now(),
+    });
 
     res.status(200).json({
       success: true,
       data: {
-        timestamp,
-        signature,
-        folder,
-        publicId,
+        ...signatureData,
         apiKey,
         cloudName,
       },

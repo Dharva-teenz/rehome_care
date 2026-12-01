@@ -1,11 +1,8 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.getUploadSignature = void 0;
-const crypto_1 = __importDefault(require("crypto"));
 const env_js_1 = require("../config/env.js");
+const upload_js_1 = require("../utils/upload.js");
 const getUploadSignature = async (req, res) => {
     try {
         if (!req.user) {
@@ -17,30 +14,15 @@ const getUploadSignature = async (req, res) => {
             res.status(500).json({ success: false, message: 'Media upload service is not configured' });
             return;
         }
-        const timestamp = Math.round(Date.now() / 1000);
-        const folder = 'rehome_care_pets';
-        const userSegment = req.user.userId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64) || 'user';
-        const publicId = `${userSegment}/${crypto_1.default.randomUUID()}`;
-        const paramsToSign = {
-            folder,
-            public_id: publicId,
-            timestamp: String(timestamp),
-        };
-        const signatureBase = Object.entries(paramsToSign)
-            .sort(([left], [right]) => left.localeCompare(right))
-            .map(([key, value]) => `${key}=${value}`)
-            .join('&');
-        const signature = crypto_1.default
-            .createHash('sha1')
-            .update(`${signatureBase}${apiSecret}`)
-            .digest('hex');
+        const signatureData = (0, upload_js_1.buildUploadSignature)({
+            userId: req.user.userId,
+            apiSecret,
+            now: Date.now(),
+        });
         res.status(200).json({
             success: true,
             data: {
-                timestamp,
-                signature,
-                folder,
-                publicId,
+                ...signatureData,
                 apiKey,
                 cloudName,
             },

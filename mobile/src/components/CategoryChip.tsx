@@ -38,10 +38,14 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    minHeight: 40,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     borderRadius: borderRadius.full,
-    marginRight: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   chipSelected: {
     backgroundColor: colors.primary,
@@ -49,8 +53,6 @@ const styles = StyleSheet.create({
   },
   chipUnselected: {
     backgroundColor: colors.primaryLight,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
   iconContainer: {
     marginRight: spacing.xs,

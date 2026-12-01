@@ -100,7 +100,7 @@ export default function RequestsScreen() {
   };
 
   return (
-    <ScreenContainer withBottomInset>
+    <ScreenContainer>
       <AppHeader
         title="Requests Hub"
         subtitle="Adoptions & Rehoming Inquiries"

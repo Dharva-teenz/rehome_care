@@ -5,12 +5,12 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Dimensions,
   Alert,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenContainer } from '../../src/components/ScreenContainer';
 import { AppHeader } from '../../src/components/AppHeader';
 import { StatusBadge } from '../../src/components/StatusBadge';
@@ -22,12 +22,11 @@ import { colors } from '../../src/theme/colors';
 import { typography } from '../../src/theme/typography';
 import { spacing, borderRadius, shadows } from '../../src/theme/spacing';
 
-const { width } = Dimensions.get('window');
-
 export default function PetDetailsScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [pet, setPet] = useState<PetListingItem | null>(null);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
@@ -123,8 +122,11 @@ export default function PetDetailsScreen() {
       : `${pet?.ageMonths || 0} Months`;
 
   return (
-    <ScreenContainer withTopInset={false} withBottomInset>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+    <ScreenContainer withTopInset={false}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 90 + insets.bottom }]}
+      >
         {/* Photo Gallery Hero */}
         <View style={styles.imageContainer}>
           <Image
@@ -134,7 +136,7 @@ export default function PetDetailsScreen() {
             transition={300}
           />
           {/* Overlay Back Button & Favorite */}
-          <View style={styles.topBarOverlay}>
+          <View style={[styles.topBarOverlay, { top: insets.top + spacing.sm }]}>
             <TouchableOpacity
               style={styles.roundIconBtn}
               onPress={() => router.back()}
@@ -261,7 +263,7 @@ export default function PetDetailsScreen() {
       </ScrollView>
 
       {/* Fixed Bottom Action Bar */}
-      <View style={[styles.bottomBar, shadows.floating]}>
+      <View style={[styles.bottomBar, shadows.floating, { paddingBottom: spacing.md + insets.bottom }]}>
         <TouchableOpacity
           style={styles.saveBtn}
           onPress={handleToggleFavorite}
@@ -290,7 +292,7 @@ const styles = StyleSheet.create({
     paddingBottom: 90,
   },
   imageContainer: {
-    width: width,
+    width: '100%',
     height: 320,
     position: 'relative',
     backgroundColor: colors.surfaceSecondary,
@@ -301,7 +303,6 @@ const styles = StyleSheet.create({
   },
   topBarOverlay: {
     position: 'absolute',
-    top: 48,
     left: spacing.lg,
     right: spacing.lg,
     flexDirection: 'row',

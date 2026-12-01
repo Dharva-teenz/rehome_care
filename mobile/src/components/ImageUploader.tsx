@@ -1,26 +1,58 @@
 import React, { useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert } from 'react-native';
 import { Image } from 'expo-image';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { typography } from '../theme/typography';
 import { borderRadius, spacing } from '../theme/spacing';
 import { apiRequest } from '../services/api';
+import {
+  UploadError,
+  UploadSignature,
+  buildCloudinaryFormFields,
+  getImageExtension,
+  getUploadFailureMessage,
+  isValidUploadSignature,
+  normalizeImageMimeType,
+  parseCloudinaryUploadResponse,
+  sanitizeUploadFileName,
+} from '../services/upload';
 
 export interface UploadedImage {
   url: string;
   isPrimary: boolean;
 }
 
-interface UploadSignature {
-  timestamp: number;
-  signature: string;
-  folder: string;
-  publicId: string;
-  apiKey: string;
-  cloudName: string;
+interface PreparedImageFile {
+  uri: string;
+  name: string;
+  type: string;
+  temporaryUri: string | null;
 }
+
+const prepareImageFile = async (asset: ImagePicker.ImagePickerAsset): Promise<PreparedImageFile> => {
+  const type = normalizeImageMimeType(asset.mimeType);
+  const name = sanitizeUploadFileName(asset.fileName, type);
+
+  if (asset.uri.startsWith('file://')) {
+    return { uri: asset.uri, name, type, temporaryUri: null };
+  }
+
+  const cacheDirectory = FileSystem.cacheDirectory;
+  if (!cacheDirectory) {
+    throw new UploadError('file');
+  }
+
+  const extension = getImageExtension(type);
+  const temporaryUri = `${cacheDirectory}rehome-pet-${Date.now()}-${Math.random()
+    .toString(36)
+    .slice(2)}.${extension}`;
+  await FileSystem.copyAsync({ from: asset.uri, to: temporaryUri });
+
+  return { uri: temporaryUri, name, type, temporaryUri };
+};
 
 interface ImageUploaderProps {
   images: UploadedImage[];
@@ -46,6 +78,7 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
     }
 
     uploadInProgress.current = true;
+    let temporaryUri: string | null = null;
 
     try {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -68,69 +101,89 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
         return;
       }
 
-      const asset = result.assets[0];
-      const signatureResult = await apiRequest<UploadSignature>('/pets/uploads/signature');
-      const signatureData = signatureResult.data;
+      const preparedFile = await prepareImageFile(result.assets[0]);
+      temporaryUri = preparedFile.temporaryUri;
+      console.warn('[Upload] prepared file', {
+        sourceScheme: preparedFile.uri.split(':')[0],
+        mimeType: preparedFile.type,
+        copiedToCache: Boolean(temporaryUri),
+      });
 
-      if (
-        !signatureResult.success ||
-        !signatureData ||
-        typeof signatureData.timestamp !== 'number' ||
-        !Number.isFinite(signatureData.timestamp) ||
-        typeof signatureData.signature !== 'string' ||
-        !signatureData.signature ||
-        typeof signatureData.folder !== 'string' ||
-        !signatureData.folder ||
-        typeof signatureData.publicId !== 'string' ||
-        !signatureData.publicId ||
-        typeof signatureData.apiKey !== 'string' ||
-        !signatureData.apiKey ||
-        typeof signatureData.cloudName !== 'string' ||
-        !signatureData.cloudName
-      ) {
-        throw new Error('Invalid upload credentials');
+      const signatureResult = await apiRequest<UploadSignature>('/pets/uploads/signature');
+      console.warn('[Upload] signature response', {
+        status: signatureResult.status,
+        success: signatureResult.success,
+        hasData: Boolean(signatureResult.data),
+      });
+
+      if (!signatureResult.success || !isValidUploadSignature(signatureResult.data)) {
+        if (signatureResult.status === 401) {
+          throw new UploadError('auth');
+        }
+        if (signatureResult.status && signatureResult.status >= 500) {
+          throw new UploadError('server');
+        }
+        throw new UploadError('credentials');
       }
 
-      const mimeType = asset.mimeType || 'image/jpeg';
-      const extension = mimeType.split('/')[1] || 'jpg';
-      const fileName = asset.fileName?.trim() || `pet-photo-${Date.now()}.${extension}`;
-
+      const signatureData = signatureResult.data;
       const uploadBody = new FormData();
-      uploadBody.append('file', { uri: asset.uri, name: fileName, type: mimeType } as any);
-      uploadBody.append('api_key', signatureData.apiKey);
-      uploadBody.append('timestamp', String(signatureData.timestamp));
-      uploadBody.append('signature', signatureData.signature);
-      uploadBody.append('folder', signatureData.folder);
-      uploadBody.append('public_id', signatureData.publicId);
+      uploadBody.append('file', {
+        uri: preparedFile.uri,
+        name: preparedFile.name,
+        type: preparedFile.type,
+      } as any);
 
-      const cloudName = signatureData.cloudName;
-      const uploadUrl = `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`;
+      for (const [key, value] of Object.entries(buildCloudinaryFormFields(signatureData))) {
+        uploadBody.append(key, value);
+      }
+
+      const uploadUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(
+        signatureData.cloudName
+      )}/image/upload`;
       const uploadResponse = await fetch(uploadUrl, {
         method: 'POST',
         body: uploadBody,
       });
       const uploadPayload = await uploadResponse.json().catch(() => null);
-      const secureUrl =
-        typeof uploadPayload?.secure_url === 'string' && uploadPayload.secure_url.startsWith('https://')
-          ? uploadPayload.secure_url
-          : null;
+      const payloadKeys =
+        uploadPayload && typeof uploadPayload === 'object' ? Object.keys(uploadPayload) : [];
 
-      if (!uploadResponse.ok || !secureUrl) {
-        throw new Error('Invalid upload response');
+      console.warn('[Upload] cloudinary response', {
+        status: uploadResponse.status,
+        ok: uploadResponse.ok,
+        payloadType: uploadPayload === null ? 'null' : typeof uploadPayload,
+        payloadKeys,
+      });
+
+      const parsed = parseCloudinaryUploadResponse(
+        uploadResponse.status,
+        uploadResponse.ok,
+        uploadPayload
+      );
+      if (!parsed.secureUrl) {
+        throw new UploadError(parsed.reason ?? 'response');
       }
 
-      const newImage: UploadedImage = {
-        url: secureUrl,
-        isPrimary: images.length === 0,
-      };
-
-      onChange([...images, newImage]);
-    } catch {
-      Alert.alert(
-        'Upload Failed',
-        'We could not upload that photo. Please check your connection and try again.'
-      );
+      onChange([
+        ...images,
+        {
+          url: parsed.secureUrl,
+          isPrimary: images.length === 0,
+        },
+      ]);
+    } catch (error) {
+      const networkFailure =
+        error instanceof TypeError ||
+        (error instanceof Error && /network|fetch|aborted|failed/i.test(error.message));
+      const reason =
+        error instanceof UploadError ? error.reason : networkFailure ? 'network' : 'unknown';
+      console.warn('[Upload] failed', { reason });
+      Alert.alert('Upload Failed', getUploadFailureMessage(reason));
     } finally {
+      if (temporaryUri) {
+        await FileSystem.deleteAsync(temporaryUri, { idempotent: true }).catch(() => undefined);
+      }
       uploadInProgress.current = false;
     }
   };

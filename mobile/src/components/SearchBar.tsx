@@ -48,12 +48,14 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
 const styles = StyleSheet.create({
   container: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
   },
   searchBox: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
@@ -68,12 +70,15 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    height: '100%',
+    paddingVertical: 0,
     ...typography.body,
     color: colors.textPrimary,
   },
   filterButton: {
     width: 48,
     height: 48,
+    flexShrink: 0,
     borderRadius: borderRadius.xl,
     backgroundColor: colors.primary,
     alignItems: 'center',

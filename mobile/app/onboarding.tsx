@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, Dimensions, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, useWindowDimensions, TouchableOpacity } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -9,8 +9,6 @@ import { PrimaryButton } from '../src/components/PrimaryButton';
 import { colors } from '../src/theme/colors';
 import { typography } from '../src/theme/typography';
 import { spacing, borderRadius } from '../src/theme/spacing';
-
-const { width } = Dimensions.get('window');
 
 interface Slide {
   id: string;
@@ -51,7 +49,9 @@ const ONBOARDING_SLIDES: Slide[] = [
 export default function OnboardingScreen() {
   const router = useRouter();
   const { t, i18n } = useTranslation();
+  const { width } = useWindowDimensions();
   const [currentIndex, setCurrentIndex] = useState(0);
+  const imageWidth = Math.min(width - spacing.xl * 2, 420);
 
   const toggleLanguage = () => {
     const nextLang = i18n.language === 'en' ? 'ta' : 'en';
@@ -93,8 +93,12 @@ export default function OnboardingScreen() {
       </View>
 
       {/* Main Slide Illustration and Image */}
-      <View style={styles.slideContent}>
-        <View style={styles.imageCard}>
+      <ScrollView
+        style={styles.slideScroll}
+        contentContainerStyle={styles.slideContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.imageCard, { width: imageWidth }]}>
           <Image
             source={{ uri: currentSlide.imageUrl }}
             style={styles.image}
@@ -123,16 +127,14 @@ export default function OnboardingScreen() {
         {/* Typography */}
         <Text style={styles.title}>{t(currentSlide.titleKey)}</Text>
         <Text style={styles.description}>{t(currentSlide.descKey)}</Text>
-      </View>
+      </ScrollView>
 
       {/* Bottom Action Buttons */}
       <View style={styles.bottomBar}>
-        {currentIndex > 0 ? (
+        {currentIndex > 0 && (
           <TouchableOpacity style={styles.backButton} onPress={handleBack} activeOpacity={0.7}>
             <Ionicons name="arrow-back" size={20} color={colors.textSecondary} />
           </TouchableOpacity>
-        ) : (
-          <View style={{ width: 44 }} />
         )}
 
         <PrimaryButton
@@ -162,7 +164,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
   },
   langButton: {
     flexDirection: 'row',
@@ -183,15 +186,19 @@ const styles = StyleSheet.create({
     ...typography.bodyMedium,
     color: colors.textSecondary,
   },
-  slideContent: {
+  slideScroll: {
     flex: 1,
+  },
+  slideContent: {
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
   },
   imageCard: {
-    width: width - spacing.xl * 2,
-    height: width * 0.72,
+    maxWidth: 420,
+    aspectRatio: 1.4,
     borderRadius: borderRadius.xxl,
     overflow: 'hidden',
     backgroundColor: colors.surfaceSecondary,
@@ -256,25 +263,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
   },
   bottomBar: {
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.lg,
+    paddingTop: spacing.md,
+    paddingBottom: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.background,
   },
   backButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.surfaceSecondary,
     alignItems: 'center',
     justifyContent: 'center',
+    alignSelf: 'flex-start',
+    marginBottom: spacing.sm,
   },
   nextButton: {
-    flex: 1,
-    marginLeft: spacing.md,
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
   },
 });

@@ -6,11 +6,10 @@ import {
   ScrollView,
   TouchableOpacity,
   Modal,
-  FlatList,
-  Dimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScreenContainer } from '../../src/components/ScreenContainer';
 import { SearchBar } from '../../src/components/SearchBar';
 import { CategoryChip } from '../../src/components/CategoryChip';
@@ -23,8 +22,6 @@ import { colors } from '../../src/theme/colors';
 import { typography } from '../../src/theme/typography';
 import { spacing, borderRadius, shadows } from '../../src/theme/spacing';
 
-const { width } = Dimensions.get('window');
-
 const SPECIES_OPTIONS = [
   { key: 'all', label: 'All Pets', icon: 'apps-outline' },
   { key: 'dog', label: 'Dogs', icon: 'paw-outline' },
@@ -35,6 +32,7 @@ const SPECIES_OPTIONS = [
 
 export default function ExploreScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedSpecies, setSelectedSpecies] = useState('all');
   const [selectedGender, setSelectedGender] = useState<'all' | 'male' | 'female'>('all');
@@ -131,20 +129,19 @@ export default function ExploreScreen() {
         <Text style={styles.screenSubtitle}>Find companions waiting for a loving home</Text>
 
         <View style={styles.searchRow}>
-          <View style={{ flex: 1 }}>
-            <SearchBar
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              placeholder="Search pets, breeds, locations..."
-              onFilterPress={() => setIsFilterModalVisible(true)}
-            />
-          </View>
+          <SearchBar
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search pets, breeds, locations..."
+            onFilterPress={() => setIsFilterModalVisible(true)}
+          />
         </View>
 
         {/* Species Horizontal Pills */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
+          style={styles.speciesScrollView}
           contentContainerStyle={styles.speciesScroll}
         >
           {SPECIES_OPTIONS.map((opt) => (
@@ -181,6 +178,7 @@ export default function ExploreScreen() {
 
       {/* Pet List */}
       <ScrollView
+        style={styles.list}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
       >
@@ -220,7 +218,7 @@ export default function ExploreScreen() {
         onRequestClose={() => setIsFilterModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
+          <View style={[styles.modalSheet, { paddingBottom: spacing.xl + insets.bottom }]}>
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>Filter Pets</Text>
               <TouchableOpacity onPress={() => setIsFilterModalVisible(false)}>
@@ -323,7 +321,8 @@ export default function ExploreScreen() {
 const styles = StyleSheet.create({
   topSection: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.sm,
     backgroundColor: colors.background,
   },
   screenTitle: {
@@ -333,22 +332,29 @@ const styles = StyleSheet.create({
   screenSubtitle: {
     ...typography.caption,
     color: colors.textSecondary,
-    marginBottom: spacing.xs,
+    marginTop: spacing.xs,
+    marginBottom: spacing.md,
   },
   searchRow: {
-    marginVertical: spacing.xs,
+    marginBottom: spacing.md,
+  },
+  speciesScrollView: {
+    marginHorizontal: -spacing.lg,
+    marginBottom: spacing.sm,
   },
   speciesScroll: {
-    paddingVertical: spacing.sm,
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xs,
   },
   resultsBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 32,
     paddingVertical: spacing.xs,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    marginBottom: spacing.xs,
   },
   resultsCount: {
     ...typography.captionBold,
@@ -368,10 +374,13 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontSize: 11,
   },
+  list: {
+    flex: 1,
+  },
   listContent: {
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
-    paddingBottom: spacing.xxl,
+    paddingBottom: spacing.xxl + spacing.xs,
   },
   emptyState: {
     alignItems: 'center',
@@ -408,7 +417,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: borderRadius.xxl,
     borderTopRightRadius: borderRadius.xxl,
     maxHeight: '75%',
-    paddingBottom: spacing.xl,
   },
   sheetHeader: {
     flexDirection: 'row',

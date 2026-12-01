@@ -5,7 +5,6 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Dimensions,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,8 +19,6 @@ import { colors } from '../../src/theme/colors';
 import { typography } from '../../src/theme/typography';
 import { spacing, borderRadius, shadows } from '../../src/theme/spacing';
 
-const { width } = Dimensions.get('window');
-
 const CATEGORIES = [
   { key: 'all', labelKey: 'home.catAll', icon: 'apps-outline' },
   { key: 'dog', labelKey: 'home.catDogs', icon: 'paw-outline' },
@@ -32,7 +29,7 @@ const CATEGORIES = [
 
 export default function HomeScreen() {
   const router = useRouter();
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedCity, setSelectedCity] = useState('All Cities');
@@ -59,38 +56,18 @@ export default function HomeScreen() {
   const petsNearYou = filteredPets.slice(2);
 
   return (
-    <ScreenContainer withTopInset={false}>
-      {/* Top Header Row with Logo, City Selector, and Notification */}
+    <ScreenContainer>
+      {/* Header: brand identity and city selector */}
       <View style={styles.header}>
-        <View style={styles.brandRow}>
-          <View style={styles.logoBadge}>
-            <Ionicons name="paw" size={20} color={colors.white} />
-          </View>
-          <View>
-            <Text style={styles.appName}>ReHome Care</Text>
-            {/* City selector pill */}
-            <TouchableOpacity style={styles.citySelector} activeOpacity={0.7}>
-              <Ionicons name="location-sharp" size={12} color={colors.primary} />
-              <Text style={styles.cityName}>{selectedCity}</Text>
-              <Ionicons name="chevron-down" size={12} color={colors.textSecondary} />
-            </TouchableOpacity>
-          </View>
+        <View style={styles.logoBadge}>
+          <Ionicons name="paw" size={20} color={colors.white} />
         </View>
-
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            style={styles.headerIconBtn}
-            activeOpacity={0.7}
-            onPress={() => {
-              const next = i18n.language === 'en' ? 'ta' : 'en';
-              i18n.changeLanguage(next);
-            }}
-          >
-            <Text style={styles.langPillText}>{i18n.language === 'en' ? 'TA' : 'EN'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.headerIconBtn} activeOpacity={0.7}>
-            <Ionicons name="notifications-outline" size={20} color={colors.primaryDark} />
-            <View style={styles.notificationDot} />
+        <View style={styles.brandText}>
+          <Text style={styles.appName}>ReHome Care</Text>
+          <TouchableOpacity style={styles.citySelector} activeOpacity={0.7}>
+            <Ionicons name="location-sharp" size={12} color={colors.primary} />
+            <Text style={styles.cityName}>{selectedCity}</Text>
+            <Ionicons name="chevron-down" size={12} color={colors.textSecondary} />
           </TouchableOpacity>
         </View>
       </View>
@@ -223,16 +200,10 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xl,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.md,
     backgroundColor: colors.background,
-  },
-  brandRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
   },
   logoBadge: {
     width: 38,
@@ -242,6 +213,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  brandText: {
+    flex: 1,
+    marginLeft: spacing.sm,
+  },
   appName: {
     ...typography.h3,
     color: colors.primaryDark,
@@ -249,6 +224,7 @@ const styles = StyleSheet.create({
   citySelector: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
     gap: 3,
     marginTop: 1,
   },
@@ -256,39 +232,13 @@ const styles = StyleSheet.create({
     ...typography.captionBold,
     color: colors.textSecondary,
   },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  headerIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: colors.surfaceSecondary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-  },
-  langPillText: {
-    ...typography.captionBold,
-    color: colors.primaryDark,
-  },
-  notificationDot: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.error,
-  },
   scrollContent: {
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xxl,
+    paddingBottom: spacing.xxl + spacing.xs,
   },
   searchSection: {
-    marginVertical: spacing.sm,
+    marginTop: spacing.xs,
+    marginBottom: spacing.md,
   },
   heroCard: {
     backgroundColor: colors.primaryLight,
@@ -376,6 +326,7 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   categoriesScroll: {
+    gap: spacing.sm,
     paddingVertical: spacing.xs,
   },
   guideBanner: {

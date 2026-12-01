@@ -230,7 +230,7 @@ export default function AddPetScreen() {
   };
 
   return (
-    <ScreenContainer withBottomInset>
+    <ScreenContainer>
       <AppHeader
         title="Add Pet for Rehoming"
         subtitle={`Step ${currentStep} of ${TOTAL_STEPS}`}
