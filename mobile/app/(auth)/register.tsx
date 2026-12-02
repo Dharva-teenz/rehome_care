@@ -42,7 +42,9 @@ export default function RegisterScreen() {
   const handleRegister = async () => {
     setErrorMessage('');
 
-    if (!fullName.trim() || !email.trim() || !phone.trim() || !city.trim() || !password) {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!fullName.trim() || !normalizedEmail || !phone.trim() || !city.trim() || !password) {
       setErrorMessage('Please fill in all required fields.');
       return;
     }
@@ -65,7 +67,7 @@ export default function RegisterScreen() {
     setIsSubmitting(true);
     const result = await register({
       fullName: fullName.trim(),
-      email: email.trim(),
+      email: normalizedEmail,
       phone: phone.trim(),
       city: city.trim(),
       password,
@@ -79,9 +81,32 @@ export default function RegisterScreen() {
       } else {
         router.replace('/(tabs)');
       }
-    } else {
-      setErrorMessage(result.message || 'Registration failed. Please check the details.');
+      return;
     }
+
+    if (result.timedOut) {
+      setErrorMessage(
+        'Registration is taking longer than expected. Please wait a moment, then use Log In with the same email and password before trying to register again.'
+      );
+      return;
+    }
+
+    if (result.status === 409) {
+      setErrorMessage('An account with this email already exists. Please log in instead.');
+      return;
+    }
+
+    if (result.status === 400) {
+      setErrorMessage(result.message || 'Please check your registration details and try again.');
+      return;
+    }
+
+    if (result.status && result.status >= 500) {
+      setErrorMessage('The server is temporarily unavailable. Please try again in a moment.');
+      return;
+    }
+
+    setErrorMessage(result.message || 'Registration failed. Please check your connection and try again.');
   };
 
   return (

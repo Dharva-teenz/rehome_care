@@ -35,13 +35,15 @@ export default function LoginScreen() {
   const handleLogin = async () => {
     setErrorMessage('');
 
-    if (!email.trim() || !password) {
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (!normalizedEmail || !password) {
       setErrorMessage('Please enter both your email and password.');
       return;
     }
 
     setIsSubmitting(true);
-    const result = await login(email.trim(), password);
+    const result = await login(normalizedEmail, password);
     setIsSubmitting(false);
 
     if (result.success) {
@@ -51,9 +53,30 @@ export default function LoginScreen() {
       } else {
         router.replace('/(tabs)');
       }
-    } else {
-      setErrorMessage(result.message || 'Login failed. Please check your credentials.');
+      return;
     }
+
+    if (result.timedOut) {
+      setErrorMessage('The server is taking too long to respond. Please wait a moment and try again.');
+      return;
+    }
+
+    if (result.status === 401) {
+      setErrorMessage('Invalid email or password.');
+      return;
+    }
+
+    if (result.status === 400) {
+      setErrorMessage(result.message || 'Please check your login details and try again.');
+      return;
+    }
+
+    if (result.status && result.status >= 500) {
+      setErrorMessage('The server is temporarily unavailable. Please try again in a moment.');
+      return;
+    }
+
+    setErrorMessage(result.message || 'Login failed. Please check your connection and try again.');
   };
 
   return (

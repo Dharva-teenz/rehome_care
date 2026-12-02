@@ -34,11 +34,22 @@ export interface ApiResult<T = any> {
   data?: T;
   message?: string;
   status?: number;
+  timedOut?: boolean;
 }
+
+const DEFAULT_TIMEOUT_MS = 20000;
+const AUTH_TIMEOUT_MS = 45000;
+
+const getTimeoutMs = (endpoint: string, options: RequestInit & { timeoutMs?: number }) => {
+  if (typeof options.timeoutMs === 'number' && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0) {
+    return options.timeoutMs;
+  }
+  return endpoint.startsWith('/auth/') ? AUTH_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
+};
 
 export const apiRequest = async <T = any>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit & { timeoutMs?: number } = {}
 ): Promise<ApiResult<T>> => {
   if (!API_BASE_URL) {
     return {
@@ -76,7 +87,8 @@ export const apiRequest = async <T = any>(
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  const timeoutMs = getTimeoutMs(normalizedEndpoint, options);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   const onExternalAbort = () => controller.abort();
 
   if (options.signal) {
@@ -88,8 +100,9 @@ export const apiRequest = async <T = any>(
   }
 
   try {
+    const { timeoutMs: _timeoutMs, ...fetchOptions } = options;
     const res = await fetch(url, {
-      ...options,
+      ...fetchOptions,
       headers,
       signal: controller.signal,
     });
@@ -127,7 +140,11 @@ export const apiRequest = async <T = any>(
     if (controller.signal.aborted && !options.signal?.aborted) {
       return {
         success: false,
-        message: 'Request timed out. Please check your connection and try again.',
+        timedOut: true,
+        message:
+          normalizedEndpoint.startsWith('/auth/')
+            ? 'The server is taking too long to respond. This can happen during startup; please wait a moment and try again.'
+            : 'Request timed out. Please check your connection and try again.',
       };
     }
 

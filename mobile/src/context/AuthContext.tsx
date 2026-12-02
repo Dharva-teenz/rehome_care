@@ -2,6 +2,14 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { apiRequest, setAuthToken, UserProfile } from '../services/api';
 
+export type AuthResult = {
+  success: boolean;
+  message?: string;
+  status?: number;
+  timedOut?: boolean;
+  endpoint?: string;
+};
+
 const ACCESS_TOKEN_KEY = 'rehome_access_token';
 const REFRESH_TOKEN_KEY = 'rehome_refresh_token';
 const USER_PROFILE_KEY = 'rehome_user_profile';
@@ -19,7 +27,7 @@ interface AuthContextType {
   isGuest: boolean;
   selectedIntent: 'adopt' | 'rehome' | null;
   setSelectedIntent: (intent: 'adopt' | 'rehome' | null) => void;
-  login: (email: string, password: string) => Promise<{ success: boolean; message?: string }>;
+  login: (email: string, password: string) => Promise<AuthResult>;
   register: (data: {
     fullName: string;
     email: string;
@@ -27,7 +35,7 @@ interface AuthContextType {
     password: string;
     city: string;
     preferredLanguage: 'en' | 'ta';
-  }) => Promise<{ success: boolean; message?: string }>;
+  }) => Promise<AuthResult>;
   logout: () => Promise<void>;
   continueAsGuest: () => void;
 }
@@ -112,7 +120,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     endpoint: string,
     body: unknown,
     fallbackMessage: string
-  ): Promise<{ success: boolean; message?: string }> => {
+  ): Promise<AuthResult> => {
     setIsLoading(true);
 
     try {
@@ -122,7 +130,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
 
       if (!res.success || !res.data) {
-        return { success: false, message: res.message || fallbackMessage };
+        return {
+          success: false,
+          status: res.status,
+          timedOut: res.timedOut,
+          endpoint,
+          message: res.message || fallbackMessage,
+        };
       }
 
       const profile = toUserProfile(res.data.user);
@@ -141,12 +155,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearSessionState();
         return {
           success: false,
+          status: res.status,
+          endpoint,
           message: 'Unable to save your session securely. Please try again.',
         };
       }
 
       applySession(profile, accessToken);
-      return { success: true };
+      return { success: true, status: res.status, endpoint };
     } finally {
       setIsLoading(false);
     }

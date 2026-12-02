@@ -122,6 +122,18 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       },
     });
   } catch (error) {
+    const mongoCode =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? (error as { code?: unknown }).code
+        : undefined;
+    if (mongoCode === 11000) {
+      res.status(409).json({
+        success: false,
+        message: 'An account with this email address already exists',
+      });
+      return;
+    }
+
     console.error('[Register Error]', error);
     res.status(500).json({
       success: false,
